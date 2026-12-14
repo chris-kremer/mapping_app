@@ -32,6 +32,8 @@
 	<true/>
 	<key>NSHealthShareUsageDescription</key>
 	<string>Run Map reads your running and walking workouts and their routes from Apple Health to map your past outings, calculate distances and show which streets you have covered.</string>
+	<key>NSHealthUpdateUsageDescription</key>
+	<string>Run Map uses Apple Health to display existing running and walking routes. It only requests read access and does not add or change workouts in Apple Health.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Run Map uses your location to show your position on the map. For example, tap the location arrow to center the map on nearby streets before planning a walk.</string>
 	<key>UIApplicationSceneManifest</key>
