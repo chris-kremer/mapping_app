@@ -22,9 +22,9 @@ struct RunMapExperienceBackup: Codable {
         var errorDescription: String? {
             switch self {
             case .unsupportedVersion:
-                return "This backup needs a newer version of Explore!."
+                return "This backup needs a newer version of Run Map."
             case .invalidData:
-                return "The Explore! backup contains invalid data. Nothing was imported."
+                return "The Run Map backup contains invalid data. Nothing was imported."
             }
         }
     }

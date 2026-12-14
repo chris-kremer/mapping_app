@@ -1669,7 +1669,30 @@ struct ContentView: View {
     @State private var isLoading = true
     @State private var highlightedRouteIDs: Set<UUID> = []
     @State private var showLatestDayLabel = false
-    @State private var showUserLocation = true
+    @State private var showUserLocation = false
+    @AppStorage("healthSyncEnabled") private var healthSyncEnabled = true
+    @State private var samples: [Route] = []
+    @State private var openPlannerAfterDismiss = false
+
+    private var mapRoutes: [Route] {
+        viewModel.routes.isEmpty ? samples : viewModel.displayedRoutes
+    }
+
+    private func openPlanner() {
+        if region.span.latitudeDelta > 5 {
+            region = ExploreExamples.berlin
+        }
+        achievementsManager.prepareForFeatureUse(routes: viewModel.routes)
+        showRoutePlanner = true
+    }
+
+    private func finishWelcome() {
+        if openPlannerAfterDismiss {
+            openPlannerAfterDismiss = false
+            openPlanner()
+        }
+    }
+
     @State private var showNoWorkouts = false
     @State private var showNewCountryAlert = false
     @State private var newCountriesFound: [String] = []
@@ -1740,13 +1763,12 @@ struct ContentView: View {
               viewModel.hasLoadedRouteCache,
               !didStartDeferredServices else { return }
         didStartDeferredServices = true
-        locationManager.start()
 
         // Give MapKit one quiet turn to display the cached archive before HealthKit
         // reconciliation and precalculation start at background priority.
         let healthKitDelay = viewModel.routes.isEmpty ? 0.25 : 1.5
         DispatchQueue.main.asyncAfter(deadline: .now() + healthKitDelay) {
-            viewModel.beginDeferredHealthKitSync()
+            if healthSyncEnabled { viewModel.beginDeferredHealthKitSync() }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 4.0) {
             viewModel.scheduleRouteAnalysis()
@@ -1776,9 +1798,9 @@ struct ContentView: View {
         case .unavailable:
             return "Health data is unavailable on this device. Workouts can be received from a paired device or imported from a backup."
         case .denied:
-            return "Health access was not granted. Open Settings, allow Explore! to read workouts and workout routes, then try syncing again."
+            return "Health access was not granted. Open Settings, allow Run Map to read workouts and workout routes, then try syncing again."
         case .authorized, nil:
-            return "Connect to Health and record a run or tap below to load a couple of demo workouts to see the app in action."
+            return "No running or walking routes were available in Apple Health. Plan your next outing or explore sample routes without sharing any data."
         }
     }
 
@@ -1896,7 +1918,7 @@ struct ContentView: View {
             .ignoresSafeArea()
 
             if shouldMountMap {
-                RouteMapView(routes: viewModel.displayedRoutes,
+                RouteMapView(routes: mapRoutes,
                              region: region,
                              highlightedRouteIDs: highlightedRouteIDs,
                              showUserLocation: showUserLocation,
@@ -1945,10 +1967,15 @@ struct ContentView: View {
             
             VStack {
                 // Demo workout label
-                if viewModel.routes.contains(where: { $0.date == Date.distantPast }) {
-                    Text("Showing Demo Workout")
-                        .font(.caption)
-                        .foregroundColor(.gray)
+                if !samples.isEmpty && viewModel.routes.isEmpty {
+                    Button("Sample routes  ×") {
+                        samples = []
+                        clearMapMarks()
+                    }
+                    .font(.subheadline.bold())
+                    .padding(10)
+                    .background(.regularMaterial, in: Capsule())
+                    .accessibilityLabel("Close sample routes")
                 }
 
                 Spacer()
@@ -2034,10 +2061,16 @@ struct ContentView: View {
                                 }
 
                                 Button {
+                                    healthSyncEnabled = true
                                     viewModel.refreshFromHealthKit()
                                 } label: {
                                     Label("Update from Health", systemImage: "arrow.clockwise")
                                 }
+
+                                if viewModel.routes.isEmpty {
+                                    Button("Show Sample Routes") { loadDemoWorkouts() }
+                                }
+                                ExplorePrivacyLink()
 
                                 Menu {
                                     Button {
@@ -2118,6 +2151,7 @@ struct ContentView: View {
 
                                 Button {
                                     showUserLocation.toggle()
+                                    if showUserLocation { locationManager.start() }
                                 } label: {
                                     Label(
                                         showUserLocation ? "Hide My Location" : "Show My Location",
@@ -2128,8 +2162,7 @@ struct ContentView: View {
                                 Divider()
 
                                 Button {
-                                    achievementsManager.prepareForFeatureUse(routes: viewModel.routes)
-                                    showRoutePlanner = true
+                                    openPlanner()
                                 } label: {
                                     Label(
                                         "Route Planner",
@@ -2144,9 +2177,11 @@ struct ContentView: View {
                             // Keep the most common map action available with one tap.
                             circleButton(icon: "location.fill")
                                 .onTapGesture {
-                                    print("🎯 Location button tapped")
+                                    showUserLocation = true
+                                    hasSetInitialLocation = false
+                                    locationManager.start()
                                     if let loc = locationManager.currentLocation {
-                                        print("📍 Current location found: \(loc.coordinate)")
+                                        hasSetInitialLocation = true
 
                                         // Force a region update even when the same location is selected repeatedly.
                                         let randomOffset = Double.random(in: -0.0001...0.0001)
@@ -2158,7 +2193,6 @@ struct ContentView: View {
                                         let newRegion = MKCoordinateRegion(
                                             center: adjustedCenter,
                                             span: MKCoordinateSpan(latitudeDelta: 0.01, longitudeDelta: 0.01))
-                                        print("🎯 Setting region to: \(newRegion)")
                                         withAnimation(.easeInOut(duration: 1.0)) {
                                             region = newRegion
                                         }
@@ -2188,7 +2222,17 @@ struct ContentView: View {
             }
         }
         .overlay(alignment: .bottomLeading) {
-            if isMacExperience && viewModel.hasLoadedRouteCache && viewModel.routes.isEmpty && !isLoading {
+            if !isMacExperience && hasSeenTutorial && !isLoading {
+                Button(action: openPlanner) {
+                    Label("Plan a route", systemImage: "point.topleft.down.curvedto.point.bottomright.up.fill")
+                        .font(.headline)
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 13)
+                        .background(.regularMaterial, in: Capsule())
+                        .shadow(color: .black.opacity(0.13), radius: 5, y: 2)
+                }
+                .padding(16)
+            } else if isMacExperience && viewModel.hasLoadedRouteCache && viewModel.routes.isEmpty && !isLoading {
                 VStack(alignment: .leading, spacing: 12) {
                     Text("No workouts on this Mac")
                         .font(.headline)
@@ -2295,15 +2339,22 @@ struct ContentView: View {
     // end ZStack
         .fullScreenCover(isPresented: Binding(
             get: { !hasSeenTutorial && !isMacExperience },
-            set: { _ in })) {
-            OnboardingView {
+            set: { _ in }), onDismiss: finishWelcome) {
+            OnboardingView { choice in
+                healthSyncEnabled = choice == .health
+                openPlannerAfterDismiss = choice == .planner
+                if choice == .samples { loadDemoWorkouts() }
                 hasSeenTutorial = true
             }
         }
-        .fullScreenCover(isPresented: $showNoWorkouts) {
+        .fullScreenCover(isPresented: $showNoWorkouts, onDismiss: finishWelcome) {
             NoWorkoutsView(
                 title: noWorkoutsTitle,
                 message: noWorkoutsMessage,
+                planRoute: {
+                    openPlannerAfterDismiss = true
+                    showNoWorkouts = false
+                },
                 importWorkouts: {
                     showNoWorkouts = false
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { showRouteImporter = true }
@@ -2337,7 +2388,7 @@ struct ContentView: View {
             importRoutes(from: result)
         }
         .sheet(isPresented: $showStats) {
-            StatsView(routes: viewModel.displayedRoutes) { country, city in
+            StatsView(routes: mapRoutes) { country, city in
                 navigateToLocation(country: country, city: city)
             }
             .presentationDetents([.large])
@@ -2436,21 +2487,12 @@ struct ContentView: View {
     }   // ← closes the `var body: some View` property
 
     private func loadDemoWorkouts() {
-        // To add additional demo workouts, drop more .gpx files into the app bundle
-        // and list their base names in the `demoFiles` array below.
-        let demoFiles = ["Outdoor Walk-Route-20240509_143723", "Outdoor Walk-Route-20241211_185505", "Outdoor Walk-Route-20241208_145435", "Outdoor Walk-Route-20241201_182250", "Outdoor Walk-Route-20241210_181825"]   // add more GPX names if desired
-        for name in demoFiles {
-            let coords = loadCoordinatesFromGPX(named: name)
-            if !coords.isEmpty {
-                viewModel.routes.append(
-                    Route(coordinates: coords,
-                          date: Date.distantPast,
-                          workoutType: .walking,
-                          durationSec: 0)
-                )
-            }
-        }
-        viewModel.hasContent = !viewModel.routes.isEmpty
+        guard viewModel.routes.isEmpty else { return }
+        // Keep examples out of the user's Health history, backups and device sync.
+        samples = ExploreExamples.routes()
+        hasSetInitialLocation = true
+        region = ExploreExamples.berlin
+        showControls = true
     }
 
     private func prepareRouteExport() {
@@ -2521,9 +2563,9 @@ struct ContentView: View {
     }
 
     private func markLatestDayRoutes() {
-        guard let latest = viewModel.routes.sorted(by: { $0.date > $1.date }).first else { return }
+        guard let latest = mapRoutes.sorted(by: { $0.date > $1.date }).first else { return }
         let calendar = Calendar.current
-        let routesFromLatestDay = viewModel.routes.filter { route in
+        let routesFromLatestDay = mapRoutes.filter { route in
             calendar.isDate(route.date, inSameDayAs: latest.date)
         }
 
@@ -3172,6 +3214,7 @@ struct RouteMapView: UIViewRepresentable {
 
 
 struct RouteListView: View {
+    @Environment(\.dismiss) private var dismiss
     var routes: [Route]
     var select: (Route) -> Void
     
@@ -3194,7 +3237,7 @@ struct RouteListView: View {
             .navigationTitle("Workouts")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { }
+                    Button("Close") { dismiss() }
                 }
             }
         }
@@ -3203,119 +3246,6 @@ struct RouteListView: View {
 }
 
 // MARK: - Onboarding
-
-struct OnboardingView: View {
-    var dismiss: () -> Void
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-
-    private var maxContentWidth: CGFloat {
-        horizontalSizeClass == .regular ? 520 : .infinity
-    }
-
-    private var iconHeight: CGFloat {
-        horizontalSizeClass == .regular ? 150 : 120
-    }
-
-    var body: some View {
-        TabView {
-            VStack(spacing: 24) {
-                Image(systemName: "map")
-                    .resizable().scaledToFit().frame(height: iconHeight)
-                Text("See all your runs and walks on a beautiful map.")
-                    .font(.title3).multilineTextAlignment(.center)
-            }
-            .frame(maxWidth: maxContentWidth)
-            .padding()
-
-            VStack(spacing: 24) {
-                Image(systemName: "arrow.clockwise.circle")
-                    .resizable().scaledToFit().frame(height: iconHeight)
-                Text("Sync workouts from HealthKit and see your saved routes on the map.")
-                    .font(.title3).multilineTextAlignment(.center)
-            }
-            .frame(maxWidth: maxContentWidth)
-            .padding()
-
-            VStack(spacing: 24) {
-                Image(systemName: "highlighter")
-                    .resizable().scaledToFit().frame(height: iconHeight)
-                Text("Tap the highlighter to jump to your latest day's workouts.\nLong‑press to clear the highlight.")
-                    .font(.title3).multilineTextAlignment(.center)
-            }
-            .frame(maxWidth: maxContentWidth)
-            .padding()
-
-            VStack(spacing: 24) {
-                Image(systemName: "plus.circle")
-                    .resizable().scaledToFit().frame(height: iconHeight)
-                Text("All controls are tucked under the + button.\nTap to expand, tap × to hide.")
-                    .font(.title3).multilineTextAlignment(.center)
-
-                Button("Get Started") {
-                    dismiss()
-                }
-                .font(.headline)
-                .padding(.horizontal, 32).padding(.vertical, 12)
-                .background(Color.blue).foregroundColor(.white)
-                .clipShape(Capsule())
-            }
-            .frame(maxWidth: maxContentWidth)
-            .padding()
-        }
-        .tabViewStyle(PageTabViewStyle())
-    }
-}
-
-// MARK: - No Workouts View
-struct NoWorkoutsView: View {
-    var title: String = "No workouts found"
-    var message: String = "Connect to Health and record a run or tap below to load a couple of demo workouts to see the app in action."
-    var importWorkouts: (() -> Void)? = nil
-    var connectDevice: (() -> Void)? = nil
-    var loadDemoAndDismiss: () -> Void
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-
-    private var maxContentWidth: CGFloat {
-        horizontalSizeClass == .regular ? 520 : .infinity
-    }
-
-    var body: some View {
-        VStack(spacing: 28) {
-            Image(systemName: "figure.walk.motion")
-                .resizable().scaledToFit().frame(height: 120)
-                .foregroundColor(.blue)
-
-            Text(title)
-                .font(.title).bold()
-
-            Text(message)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal)
-
-            if let connectDevice {
-                Button(action: connectDevice) {
-                    Label("Device Sync", systemImage: "arrow.triangle.2.circlepath")
-                }
-                .buttonStyle(.borderedProminent)
-            }
-            if let importWorkouts {
-                Button(action: importWorkouts) {
-                    Label("Import Routes or Backup", systemImage: "square.and.arrow.down")
-                }
-            }
-
-            Button("Load Demo Workouts") {
-                loadDemoAndDismiss()
-            }
-            .font(.headline)
-            .padding(.horizontal, 32).padding(.vertical, 12)
-            .background(Color.blue).foregroundColor(.white)
-            .clipShape(Capsule())
-        }
-        .frame(maxWidth: maxContentWidth)
-        .padding()
-    }
-}
 
 // MARK: - GPX Parsing
 

@@ -283,7 +283,7 @@ final class RunMapDeviceSync: ObservableObject {
     func sceneEnteredBackground() {
         guard !RunMapRuntime.isMac else { return }
         stop()
-        if isEnabled { status = "Sync resumes when Explore! opens" }
+        if isEnabled { status = "Sync resumes when Run Map opens" }
     }
 
     func syncNow() {

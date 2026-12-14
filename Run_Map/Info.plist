@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Explore! securely syncs your workouts, goals, achievements, and saved route plans with your paired iPhone or Mac on your local network.</string>
+	<string>Run Map securely syncs your workouts, goals, achievements, and saved route plans with your paired iPhone or Mac on your local network.</string>
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_explore-sync._tcp</string>
@@ -11,7 +11,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Explore!</string>
+	<string>Run Map</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -31,13 +31,9 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSHealthShareUsageDescription</key>
-	<string>This app reads your running and cycling workouts from HealthKit to plot your routes and statistics.</string>
-	<key>NSHealthUpdateUsageDescription</key>
-	<string>This app reads your running and cycling workouts from HealthKit to plot your routes and statistics.</string>
-	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-	<string>Your location is used to map and save your workout route. It is also used to show your live location on the map. For example, while you record a run, the app stores GPS points so you can review the route on the post-workout map.</string>
+	<string>Run Map reads your running and walking workouts and their routes from Apple Health to map your past outings, calculate distances and show which streets you have covered.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Your location is used to map and save your workout route. It is also used to show your live location on the map. For example, while you record a run, the app stores GPS points so you can review the route on the post-workout map.</string>
+	<string>Run Map uses your location to show your position on the map. For example, tap the location arrow to center the map on nearby streets before planning a walk.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

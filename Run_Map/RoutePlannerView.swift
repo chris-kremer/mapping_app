@@ -885,7 +885,7 @@ private struct PlannerMapView: UIViewRepresentable {
         let mapView = MKMapView()
         mapView.delegate = context.coordinator
         mapView.region = initialRegion
-        mapView.showsUserLocation = true
+        mapView.showsUserLocation = [.authorizedWhenInUse, .authorizedAlways].contains(CLLocationManager().authorizationStatus)
         mapView.pointOfInterestFilter = .excludingAll
 
         let tapGesture = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.didTapMap(_:)))

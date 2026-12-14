@@ -74,7 +74,7 @@ struct RunMapDeviceSyncView: View {
                             Label("Forget Pairing", systemImage: "link.badge.plus")
                         }
                     } footer: {
-                        Text("Automatic sync runs while Explore! is open on both nearby devices.")
+                        Text("Automatic sync runs while Run Map is open on both nearby devices.")
                     }
                 }
             }
